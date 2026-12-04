@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Novedades</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <meta name="theme-color" content="#1f6feb">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <main>
+    <div id="aviso-nuevo" class="aviso" hidden>✨ Hay cambios desde tu última visita</div>
+
+    <article class="tarjeta">
+      <h1 id="titulo">Cargando…</h1>
+      <p id="cuerpo"></p>
+      <p class="fecha" id="fecha"></p>
+    </article>
+
+    <section class="tarjeta">
+      <h2>Notificaciones</h2>
+      <p id="estado">Comprobando…</p>
+      <button id="boton" hidden></button>
+      <p id="ayuda-ios" class="nota" hidden>
+        En iPhone/iPad: pulsa <b>Compartir → Añadir a pantalla de inicio</b>,
+        abre la app desde el icono y activa las notificaciones ahí.
+      </p>
+    </section>
+  </main>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const urlBase64ToUint8Array = (b64) => {
+      const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+      const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    };
+
+    // ---------- Contenido ----------
+    async function cargarContenido() {
+      const c = await fetch('/api/contenido').then((r) => r.json());
+      $('titulo').textContent = c.titulo;
+      $('cuerpo').textContent = c.cuerpo;
+      $('fecha').textContent = c.actualizado_en
+        ? 'Actualizado: ' + new Date(c.actualizado_en).toLocaleString()
+        : '';
+
+      const visto = localStorage.getItem('ultimaVersionVista');
+      $('aviso-nuevo').hidden = !(visto && c.actualizado_en && visto !== c.actualizado_en);
+      localStorage.setItem('ultimaVersionVista', c.actualizado_en ?? '');
+    }
+
+    // Si la página está abierta y llega un push, el service worker avisa para recargar.
+    navigator.serviceWorker?.addEventListener('message', (e) => {
+      if (e.data === 'contenido-actualizado') cargarContenido();
+    });
+    // Al volver a la pestaña, refrescar.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') cargarContenido();
+    });
+
+    // ---------- Notificaciones ----------
+    const soportado = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+    let registro;
+
+    async function pintarEstado() {
+      const boton = $('boton');
+      if (!soportado) {
+        $('estado').textContent = 'Este navegador no admite notificaciones push.';
+        $('ayuda-ios').hidden = !(esIOS && !instalada);
+        boton.hidden = true;
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        $('estado').textContent = 'Bloqueaste las notificaciones. Actívalas desde la configuración del navegador para este sitio.';
+        boton.hidden = true;
+        return;
+      }
+      const sub = await registro.pushManager.getSubscription();
+      if (sub) {
+        $('estado').textContent = '✅ Notificaciones activadas. Puedes cerrar la página: te avisaremos cuando haya cambios.';
+        boton.textContent = 'Desactivar notificaciones';
+        boton.className = 'secundario';
+      } else {
+        $('estado').textContent = 'Activa las notificaciones para enterarte cuando haya cambios nuevos.';
+        boton.textContent = '🔔 Activar notificaciones';
+        boton.className = '';
+      }
+      boton.hidden = false;
+    }
+
+    async function activar() {
+      const permiso = await Notification.requestPermission();
+      if (permiso !== 'granted') return pintarEstado();
+      const { vapidPublicKey, error } = await fetch('/api/config').then((r) => r.json());
+      if (error) throw new Error(error);
+      const sub = await registro.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      });
+      const r = await fetch('/api/suscribir', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sub),
+      });
+      if (!r.ok) throw new Error((await r.json()).error);
+    }
+
+    async function desactivar() {
+      const sub = await registro.pushManager.getSubscription();
+      if (!sub) return;
+      await fetch('/api/suscribir', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: sub.endpoint }),
+      });
+      await sub.unsubscribe();
+    }
+
+    $('boton').addEventListener('click', async () => {
+      $('boton').disabled = true;
+      try {
+        const sub = await registro.pushManager.getSubscription();
+        await (sub ? desactivar() : activar());
+      } catch (e) {
+        alert('No se pudo cambiar la suscripción: ' + e.message);
+      } finally {
+        $('boton').disabled = false;
+        pintarEstado();
+      }
+    });
+
+    cargarContenido().catch(() => ($('titulo').textContent = 'No se pudo cargar el contenido.'));
+    if (soportado) registro = await navigator.serviceWorker.register('/sw.js');
+    pintarEstado();
+  </script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Administrar novedades</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <main>
+    <section class="tarjeta">
+      <h1>Administrar novedades</h1>
+      <p class="nota">Lo que guardes aquí se muestra en la <a href="/" target="_blank">página pública</a>
+        y se envía una notificación a todos los suscriptores.</p>
+
+      <form id="form">
+        <label>Contraseña de administrador
+          <input type="password" id="password" autocomplete="current-password" required>
+        </label>
+        <p class="nota" id="suscriptores"></p>
+
+        <label>Título
+          <input id="titulo" required maxlength="120">
+        </label>
+        <label>Contenido
+          <textarea id="cuerpo" rows="6" required></textarea>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="notificar" checked> Enviar notificación a los suscriptores
+        </label>
+        <button type="submit" id="enviar">Publicar cambios</button>
+      </form>
+      <p id="resultado" role="status"></p>
+    </section>
+  </main>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+
+    // Rellenar con el contenido actual.
+    const actual = await fetch('/api/contenido').then((r) => r.json());
+    $('titulo').value = actual.titulo ?? '';
+    $('cuerpo').value = actual.cuerpo ?? '';
+
+    $('password').value = sessionStorage.getItem('adminPassword') ?? '';
+
+    async function contarSuscriptores() {
+      const pw = $('password').value;
+      if (!pw) return ($('suscriptores').textContent = '');
+      const r = await fetch('/api/publicar?password=' + encodeURIComponent(pw));
+      const d = await r.json();
+      $('suscriptores').textContent = r.ok
+        ? `👥 ${d.suscriptores} dispositivo(s) suscrito(s)`
+        : '⚠️ ' + d.error;
+    }
+    $('password').addEventListener('change', contarSuscriptores);
+    contarSuscriptores();
+
+    $('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('enviar').disabled = true;
+      $('resultado').textContent = 'Publicando…';
+      try {
+        const r = await fetch('/api/publicar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            password: $('password').value,
+            titulo: $('titulo').value,
+            cuerpo: $('cuerpo').value,
+            notificar: $('notificar').checked,
+          }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error);
+        sessionStorage.setItem('adminPassword', $('password').value);
+        $('resultado').textContent = d.envio
+          ? `✅ Publicado. Notificaciones enviadas: ${d.envio.enviadas} de ${d.envio.total}` +
+            (d.envio.fallidas ? ` (${d.envio.fallidas} fallaron; las caducadas se eliminaron)` : '')
+          : '✅ Publicado sin enviar notificaciones.';
+        contarSuscriptores();
+      } catch (err) {
+        $('resultado').textContent = '❌ ' + err.message;
+      } finally {
+        $('enviar').disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

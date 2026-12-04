@@ -1,0 +1,19 @@
+:root { color-scheme: light dark; --acento: #1f6feb; --fondo: #f4f6fa; --tarjeta: #fff; --texto: #1c2330; --suave: #5b6575; }
+@media (prefers-color-scheme: dark) { :root { --fondo: #0f141b; --tarjeta: #182030; --texto: #e6ebf2; --suave: #9aa5b5; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--fondo); color: var(--texto); }
+main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+.tarjeta { background: var(--tarjeta); border-radius: 14px; padding: 20px 22px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
+h1 { margin: 0 0 8px; font-size: 1.6rem; }
+h2 { margin: 0 0 6px; font-size: 1.1rem; }
+#cuerpo { white-space: pre-wrap; margin: 0; }
+.fecha, .nota { color: var(--suave); font-size: .9rem; }
+.aviso { background: #fff4d6; color: #6b4e00; border-radius: 10px; padding: 10px 14px; font-weight: 600; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 11px 18px; background: var(--acento); color: #fff; cursor: pointer; }
+button.secundario { background: transparent; color: var(--acento); border: 1px solid currentColor; }
+button:disabled { opacity: .6; cursor: wait; }
+form { display: grid; gap: 14px; margin-top: 12px; }
+label { display: grid; gap: 4px; font-weight: 600; font-size: .95rem; }
+label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+input, textarea { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #c5ccd8; background: transparent; color: inherit; }
+a { color: var(--acento); }
